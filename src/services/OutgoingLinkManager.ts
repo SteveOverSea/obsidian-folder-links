@@ -1,7 +1,7 @@
 import { setIcon } from 'obsidian';
 import FolderService from './FolderService';
 import { PluginSettings } from 'src/settings/ISettings';
-import { getPathFromFolder } from 'src/util';
+import { resolveFolderPath } from 'src/util';
 import { TranslationService } from './TranslationService';
 import { IOutgoingLink } from 'src/types';
 
@@ -80,19 +80,28 @@ export class OutgoingLinkmanager {
     updateFolderLinks() {
         this.mutationObserver?.disconnect();
         const itemEls = this.outgoingLink.view.containerEl.querySelectorAll('.outgoing-link-item');
+        // The panel lists the links of the file it shows.
+        const sourcePath = this.outgoingLink.view.file?.path ?? null;
         // Early return checks intentionally removed for idempotent update logic
         itemEls.forEach((itemEl) => {
             const linkName = itemEl.textContent;
             if (linkName?.endsWith('/') && this.folderService.currentValue) {
-                const folder = this.folderService.currentValue.raw.find(
-                    (f) => f.path === getPathFromFolder(linkName)
-                );
+                const resolution = resolveFolderPath(linkName, sourcePath);
+                const exists =
+                    resolution.kind === 'vault-root' ||
+                    (resolution.kind === 'folder' &&
+                        this.folderService.currentValue.raw.some(
+                            (f) => f.path === resolution.path
+                        ));
                 // Only set dataset if changed
                 if ((itemEl as HTMLElement).dataset.folderLink !== linkName) {
                     (itemEl as HTMLElement).dataset.folderLink = linkName;
                 }
+                if (sourcePath && (itemEl as HTMLElement).dataset.folderLinkSource !== sourcePath) {
+                    (itemEl as HTMLElement).dataset.folderLinkSource = sourcePath;
+                }
                 const iconEl = itemEl.querySelector('.tree-item-icon') as HTMLElement;
-                if (folder) {
+                if (exists) {
                     const newLabel = this.translationService.getTranslation(
                         'plugins.file-explorer.action-reveal-file'
                     );

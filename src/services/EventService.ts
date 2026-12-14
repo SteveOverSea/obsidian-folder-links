@@ -3,7 +3,8 @@ import { App, Plugin, TAbstractFile } from 'obsidian';
 export enum EventType {
     Create = 'create',
     Rename = 'rename',
-    Delete = 'delete'
+    Delete = 'delete',
+    Modify = 'modify'
 }
 
 export default class EventService {

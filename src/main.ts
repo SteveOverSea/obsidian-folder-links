@@ -1,4 +1,5 @@
-import { Plugin, WorkspaceLeaf } from 'obsidian';
+import { EditorView } from '@codemirror/view';
+import { MarkdownView, Plugin, WorkspaceLeaf } from 'obsidian';
 import { CorePluginId } from './constants';
 import { folderField } from './editor-extension/FolderStateField';
 import { folderUpdater } from './editor-extension/FolderUpdater';
@@ -9,6 +10,7 @@ import CorePluginService from './services/CorePluginService';
 import EventService from './services/EventService';
 import FolderService from './services/FolderService';
 import { GraphViewManager } from './services/GraphViewManager';
+import LinkSourceService from './services/LinkSourceService';
 import { OutgoingLinkmanager } from './services/OutgoingLinkManager';
 import { DEFAULT_SETTINGS } from './settings/default';
 import { PluginSettings } from './settings/ISettings';
@@ -29,6 +31,7 @@ export default class FolderLinksPlugin extends Plugin {
     private modalService: ModalService;
     private corePluginService: CorePluginService;
     private folderService: FolderService;
+    private linkSourceService: LinkSourceService;
     private folderLinkManager: FolderLinkManager;
     private graphViewManager: GraphViewManager;
     private outgoingLinkManager: OutgoingLinkmanager | undefined;
@@ -63,7 +66,7 @@ export default class FolderLinksPlugin extends Plugin {
         this.registerEditorExtension([
             folderUpdater(this.folderService.observable),
             folderField,
-            folderMarkPlugin
+            folderMarkPlugin((view) => this.getSourceFilePathForEditorView(view))
         ]);
 
         this.folderService.observable.subscribe(() => {
@@ -99,6 +102,8 @@ export default class FolderLinksPlugin extends Plugin {
             this.eventService
         );
         this.register(() => this.folderService.dispose());
+        this.linkSourceService = new LinkSourceService(this.app.metadataCache, this.eventService);
+        this.register(() => this.linkSourceService.dispose());
     }
 
     private setupFileExplorer() {
@@ -115,6 +120,17 @@ export default class FolderLinksPlugin extends Plugin {
         this.obsidianFileExplorer = instances[0];
     }
 
+    // The note a given editor view belongs to.
+    private getSourceFilePathForEditorView(view: EditorView): string | null {
+        const leaves = this.app.workspace.getLeavesOfType('markdown');
+        for (const leaf of leaves) {
+            if (leaf.view instanceof MarkdownView && leaf.view.containerEl?.contains(view.dom)) {
+                return leaf.view.file?.path ?? null;
+            }
+        }
+        return null;
+    }
+
     private initDependentServices() {
         this.folderLinkManager = new FolderLinkManager(
             this.app.vault,
@@ -129,7 +145,9 @@ export default class FolderLinksPlugin extends Plugin {
         this.graphViewManager = new GraphViewManager(
             this.folderService,
             this.obsidianFileExplorer,
-            this.settingsService
+            this.settingsService,
+            this.linkSourceService,
+            () => this.app.workspace.getActiveFile()?.path ?? null
         );
     }
 

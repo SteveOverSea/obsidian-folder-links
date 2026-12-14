@@ -1,6 +1,6 @@
 import { MetadataCache, TFile, TFolder, Vault } from 'obsidian';
 import { IFolderWrapper } from 'src/types';
-import { getFolderFromPath } from 'src/util';
+import { resolveFolderPath } from 'src/util';
 import { Observable } from 'zen-observable-ts';
 import EventService, { EventType } from './EventService';
 
@@ -94,10 +94,23 @@ export default class FolderService {
         this.observers.clear();
     }
 
+    // Whether a folder link resolves to folderPath from the given source file.
+    private linkPointsAtFolder(linkText: string, sourcePath: string, folderPath: string): boolean {
+        if (!linkText.endsWith('/')) {
+            return false;
+        }
+        const resolution = resolveFolderPath(linkText, sourcePath);
+        return resolution.kind === 'folder' && resolution.path === folderPath;
+    }
+
     getLinkedFiles(folderPath: string): TFile[] {
         const fileNames = new Set();
         Object.entries(this.metadataCache.unresolvedLinks).forEach(([path, filesObj]) => {
-            if (Object.keys(filesObj).includes(getFolderFromPath(folderPath))) {
+            if (
+                Object.keys(filesObj).some((linkText) =>
+                    this.linkPointsAtFolder(linkText, path, folderPath)
+                )
+            ) {
                 fileNames.add(path);
             }
         });
@@ -108,7 +121,17 @@ export default class FolderService {
     }
 
     getFolderLinkCountInFile(file: TFile, folderPath: string): number {
-        return this.metadataCache.unresolvedLinks[file.path][getFolderFromPath(folderPath)] || 0;
+        const links = this.metadataCache.unresolvedLinks[file.path];
+        if (!links) {
+            return 0;
+        }
+        return Object.keys(links).reduce(
+            (count, linkText) =>
+                this.linkPointsAtFolder(linkText, file.path, folderPath)
+                    ? count + links[linkText]
+                    : count,
+            0
+        );
     }
 
     getFolderLinkCountInFiles(files: TFile[], folderPath: string): number {

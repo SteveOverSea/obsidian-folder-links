@@ -48,6 +48,161 @@ export function getFolderFromPath(path: string): string {
     return trimmedPath + '/';
 }
 
+export type FolderLinkResolution =
+    // Points at this absolute vault path (no trailing slash).
+    | { kind: 'folder'; path: string }
+    // Points at the vault root.
+    | { kind: 'vault-root' }
+    // Escapes the vault root; must never be created.
+    | { kind: 'outside-vault' }
+    // A relative link without a known source file.
+    | { kind: 'no-source' }
+    // No usable target (e.g. "[[//]]").
+    | { kind: 'invalid' };
+
+// Strips alias, whitespace and the trailing "/" that marks the link as a folder link.
+export function getFolderPathTarget(folderLink: string): string {
+    let target = folderLink.split('|')[0].trim();
+    while (target.endsWith('/')) {
+        target = target.slice(0, -1);
+    }
+    return target;
+}
+
+export function isRelativeFolderPath(folderLink: string): boolean {
+    const target = getFolderPathTarget(folderLink);
+    return target === '.' || target === '..' || target.startsWith('./') || target.startsWith('../');
+}
+
+// Resolves a folder link to an absolute vault path. Vault-relative links resolve
+// from the vault root, file-relative ones ("./x", "../x") from sourcePath's folder.
+export function resolveFolderPath(
+    folderLink: string,
+    sourcePath: string | null | undefined
+): FolderLinkResolution {
+    const target = getFolderPathTarget(folderLink);
+    if (target === '') {
+        return { kind: 'invalid' };
+    }
+
+    const segments = target.split('/').filter((s) => s !== '' && s !== '.');
+    const resolved: string[] = [];
+
+    if (target === '.' || target === '..' || target.startsWith('./') || target.startsWith('../')) {
+        if (sourcePath === null || sourcePath === undefined) {
+            return { kind: 'no-source' };
+        }
+        // Start from the folder that contains the source file.
+        const sourceSegments = sourcePath.split('/');
+        sourceSegments.pop(); // drop the file name
+        resolved.push(...sourceSegments.filter((s) => s !== '' && s !== '.'));
+    }
+
+    for (const segment of segments) {
+        if (segment === '..') {
+            if (resolved.length === 0) {
+                return { kind: 'outside-vault' };
+            }
+            resolved.pop();
+        } else {
+            resolved.push(segment);
+        }
+    }
+
+    if (resolved.length === 0) {
+        return { kind: 'vault-root' };
+    }
+    return { kind: 'folder', path: resolved.join('/') };
+}
+
+// Parent folder of a file/folder path; "" for entries at the vault root.
+export function getParentFolderPath(path: string): string {
+    const segments = path.split('/');
+    segments.pop();
+    return segments.join('/');
+}
+
+// Relative path from fromDirPath to targetPath; "" when both are the same folder.
+export function getRelativeFolderPath(targetPath: string, fromDirPath: string): string {
+    const targetSegments = targetPath.split('/').filter((s) => s !== '');
+    const fromSegments = fromDirPath.split('/').filter((s) => s !== '');
+
+    let common = 0;
+    while (
+        common < fromSegments.length &&
+        common < targetSegments.length &&
+        fromSegments[common] === targetSegments[common]
+    ) {
+        common++;
+    }
+
+    const parts: string[] = [];
+    for (let i = common; i < fromSegments.length; i++) {
+        parts.push('..');
+    }
+    parts.push(...targetSegments.slice(common));
+    return parts.join('/');
+}
+
+export type GraphFolderTarget =
+    // Unambiguous target (active note or unanimous sources).
+    | { kind: 'folder'; path: string }
+    // Every source points at the vault root.
+    | { kind: 'vault-root' }
+    // Sources resolve to different targets.
+    | { kind: 'ambiguous'; paths: string[] }
+    // Every source resolves outside the vault.
+    | { kind: 'outside-vault' }
+    // No source file known for the link.
+    | { kind: 'unknown' };
+
+export function resolveGraphFolderTarget(
+    linkText: string,
+    sourcePaths: string[],
+    activeSourcePath: string | null
+): GraphFolderTarget {
+    // The active note wins when it contains the link.
+    if (activeSourcePath && sourcePaths.includes(activeSourcePath)) {
+        const resolution = resolveFolderPath(linkText, activeSourcePath);
+        if (resolution.kind === 'folder') {
+            return { kind: 'folder', path: resolution.path };
+        }
+        if (resolution.kind === 'vault-root') {
+            return { kind: 'vault-root' };
+        }
+        if (resolution.kind === 'outside-vault') {
+            return { kind: 'outside-vault' };
+        }
+    }
+
+    // Otherwise every source has to agree.
+    const paths = new Set<string>();
+    let sawVaultRoot = false;
+    let sawOutsideVault = false;
+    for (const sourcePath of sourcePaths) {
+        const resolution = resolveFolderPath(linkText, sourcePath);
+        if (resolution.kind === 'folder') {
+            paths.add(resolution.path);
+        } else if (resolution.kind === 'vault-root') {
+            sawVaultRoot = true;
+        } else if (resolution.kind === 'outside-vault') {
+            sawOutsideVault = true;
+        }
+    }
+
+    const distinct = paths.size + (sawVaultRoot ? 1 : 0) + (sawOutsideVault ? 1 : 0);
+    if (distinct === 0) {
+        return { kind: 'unknown' };
+    }
+    if (distinct === 1) {
+        if (paths.size === 1) {
+            return { kind: 'folder', path: Array.from(paths)[0] };
+        }
+        return sawVaultRoot ? { kind: 'vault-root' } : { kind: 'outside-vault' };
+    }
+    return { kind: 'ambiguous', paths: Array.from(paths) };
+}
+
 export function isFolderLink(string: any) {
     return string.endsWith('/');
 }

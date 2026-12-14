@@ -23,7 +23,8 @@ class FolderLinkPostProcessor {
                 .filter((el) => el.dataset.href && el.dataset.href.endsWith('/'));
 
             if (folderLinks && folderLinks.length) {
-                const child = new FolderLinkView(element, folderLinks);
+                // The links belong to context.sourcePath.
+                const child = new FolderLinkView(element, folderLinks, context.sourcePath ?? null);
                 context.addChild(child);
                 this.folderLinkViews.push(child);
             }

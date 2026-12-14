@@ -1,5 +1,14 @@
-import { getPathFromFolder, hexToDecimalRGB, isFolderLink } from 'src/util';
+import { Notice } from 'obsidian';
+import {
+    getPathFromFolder,
+    hexToDecimalRGB,
+    isFolderLink,
+    resolveFolderPath,
+    resolveGraphFolderTarget,
+    GraphFolderTarget
+} from 'src/util';
 import FolderService from './FolderService';
+import LinkSourceService from './LinkSourceService';
 import { SettingsService } from './SettingsService';
 import { IFileExplorerPlugin, IGraphView } from 'src/types';
 
@@ -9,7 +18,10 @@ export class GraphViewManager {
     constructor(
         private folderService: FolderService,
         private fileExplorer: IFileExplorerPlugin,
-        private settingsService: SettingsService
+        private settingsService: SettingsService,
+        private linkSourceService: LinkSourceService,
+        // The note the user is looking at, tie-breaker for relative folder links.
+        private getActiveSourcePath: () => string | null
     ) {
         this.update();
     }
@@ -33,6 +45,63 @@ export class GraphViewManager {
         });
     }
 
+    // Vault-relative nodes resolve directly; relative nodes are attributed to
+    // the notes containing them.
+    private resolveGraphFolder(node: string): GraphFolderTarget {
+        const direct = resolveFolderPath(node, null);
+        switch (direct.kind) {
+            case 'folder':
+            case 'outside-vault':
+                return direct;
+            case 'no-source':
+                return resolveGraphFolderTarget(
+                    node,
+                    this.linkSourceService.getSources(node),
+                    this.getActiveSourcePath()
+                );
+            default:
+                // "vault-root" or "invalid" as a graph node: nothing sensible.
+                return { kind: 'unknown' };
+        }
+    }
+
+    private handleGraphNodeClick(path: string) {
+        const target = this.resolveGraphFolder(path);
+
+        switch (target.kind) {
+            case 'folder': {
+                const folder = this.folderService.currentValue.raw.find(
+                    (f) => f.path === target.path
+                );
+                if (folder) {
+                    this.fileExplorer.view.revealInFolder?.(folder);
+
+                    if (this.settingsService.getSetting('expandOnReveal')) {
+                        this.fileExplorer.view.fileItems[folder.path]?.setCollapsed(false);
+                    }
+                } else {
+                    // Create at the resolved location, never at the vault root.
+                    this.folderService.createFolder(target.path);
+                }
+                return;
+            }
+            case 'vault-root':
+                new Notice('FolderLinks: The vault root cannot be revealed.');
+                return;
+            case 'ambiguous':
+                new Notice(
+                    'FolderLinks: This folder link points to different folders in different notes.'
+                );
+                return;
+            case 'outside-vault':
+                new Notice('FolderLinks: This folder link points outside the vault.');
+                return;
+            case 'unknown':
+                new Notice('FolderLinks: This folder link cannot be resolved.');
+                return;
+        }
+    }
+
     updateInstance(graphView: IGraphView) {
         if (!graphView.view.dataEngine?.renderer) {
             return;
@@ -40,23 +109,10 @@ export class GraphViewManager {
         const onNodeClick = graphView.view.dataEngine.renderer.onNodeClick;
         graphView.view.dataEngine.renderer.onNodeClick = (event, path) => {
             if (isFolderLink(path)) {
-                const element = graphView!.view.dataEngine.renderer.nodes.filter(
-                    (node) => node.id === path
-                )[0];
-                if (element._folderLink) {
-                    this.fileExplorer.view.revealInFolder?.(element._folderLink);
-
-                    if (this.settingsService.getSetting('expandOnReveal')) {
-                        this.fileExplorer.view.fileItems[element._folderLink.path]?.setCollapsed(
-                            false
-                        );
-                    }
-                } else {
-                    this.folderService.createFolder(path);
-                }
-            } else {
-                onNodeClick(event, path);
+                this.handleGraphNodeClick(path);
+                return;
             }
+            onNodeClick(event, path);
         };
 
         const graphNodeColor = getComputedStyle(document.body)
@@ -66,9 +122,11 @@ export class GraphViewManager {
 
         for (const node of nodes) {
             if (isFolderLink(node)) {
-                const existingFolder = this.folderService.currentValue.raw.filter(
-                    (f) => f.path === getPathFromFolder(node)
-                )[0];
+                const target = this.resolveGraphFolder(node);
+                const existingFolder =
+                    target.kind === 'folder'
+                        ? this.folderService.currentValue.raw.find((f) => f.path === target.path)
+                        : undefined;
 
                 const folderPath = getPathFromFolder(node);
                 const displayText = (folderPath.split('/').pop() ?? folderPath) + '/';

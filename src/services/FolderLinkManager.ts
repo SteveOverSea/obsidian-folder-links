@@ -1,8 +1,9 @@
 import {
-    escapeRegex,
-    getFolderFromPath,
     getFolderLinkAtLinePosition,
-    getPathFromFolder
+    getRelativeFolderPath,
+    getParentFolderPath,
+    isRelativeFolderPath,
+    resolveFolderPath
 } from 'src/util';
 import EventService, { EventType } from './EventService';
 import FolderService from './FolderService';
@@ -11,9 +12,19 @@ import { MarkdownView, Menu, Modal, Notice, TFile, TFolder, Vault, Workspace } f
 import { ModalService } from './ModalService';
 import { TranslationService } from './TranslationService';
 import { SettingsService } from './SettingsService';
+import { showErrorNotice } from '../error';
+
+// Makes a folder path usable as a relative folder link target ("b/c" -> "./b/c").
+function ensureRelativePrefix(path: string): string {
+    if (path === '') {
+        return '.';
+    }
+    return path.startsWith('.') ? path : './' + path;
+}
 
 export class FolderLinkManager {
     private pendingFolderLink: string | null = null;
+    private pendingFolderLinkSource: string | null = null;
 
     constructor(
         private vault: Vault,
@@ -29,28 +40,72 @@ export class FolderLinkManager {
         this.eventService.onVaultEvent(EventType.Rename, this.renameAfterUpdateCb.bind(this));
     }
 
-    private handleFolderLinkAction(folderLinkAttr: string) {
-        const existingFolder = this.folderService.currentValue.raw.filter(
-            (f) => f.path === getPathFromFolder(folderLinkAttr)
-        )[0];
+    private handleFolderLinkAction(folderLinkAttr: string, sourcePath: string | null) {
+        const resolution = resolveFolderPath(folderLinkAttr, sourcePath);
 
-        if (existingFolder) {
-            this.workspace.revealLeaf(this.fileExplorer);
-            this.fileExplorer.view.revealInFolder?.(existingFolder);
+        switch (resolution.kind) {
+            case 'outside-vault':
+                showErrorNotice(`"${folderLinkAttr.trim()}" points outside the vault.`);
+                return;
+            case 'no-source':
+                showErrorNotice(
+                    `Cannot resolve the relative folder link "${folderLinkAttr.trim()}" without a source file.`
+                );
+                return;
+            case 'invalid':
+                return;
+            case 'vault-root':
+                // The vault root is not an item in the explorer tree, nothing to reveal.
+                new Notice('FolderLinks: The vault root cannot be revealed.');
+                return;
+            case 'folder': {
+                const existingFolder = this.folderService.currentValue.raw.find(
+                    (f) => f.path === resolution.path
+                );
 
-            if (this.settingsService.getSetting('expandOnReveal')) {
-                this.fileExplorer.view.fileItems[existingFolder.path]?.setCollapsed(false);
+                if (existingFolder) {
+                    this.revealFolder(existingFolder);
+                } else {
+                    // Create at the resolved location, never at the vault root.
+                    this.folderService.createFolder(resolution.path);
+                }
+                return;
             }
-        } else {
-            this.folderService.createFolder(getPathFromFolder(folderLinkAttr));
         }
     }
 
-    private getFolderLinkAtCursor(): string | null {
+    private revealFolder(folder: TFolder) {
+        this.workspace.revealLeaf(this.fileExplorer);
+        this.fileExplorer.view.revealInFolder?.(folder);
+
+        if (this.settingsService.getSetting('expandOnReveal')) {
+            this.fileExplorer.view.fileItems[folder.path]?.setCollapsed(false);
+        }
+    }
+
+    // Source file of a folder-link element: stamped attribute first, then the
+    // markdown leaf containing it, then the active view.
+    private getSourcePathForElement(el: Element): string | null {
+        const stamped = (el as HTMLElement).dataset.folderLinkSource;
+        if (stamped) {
+            return stamped;
+        }
+        const leaves = this.workspace.getLeavesOfType('markdown');
+        for (const leaf of leaves) {
+            if (leaf.view instanceof MarkdownView && leaf.view.containerEl?.contains(el)) {
+                return leaf.view.file?.path ?? null;
+            }
+        }
+        return this.workspace.getActiveViewOfType(MarkdownView)?.file?.path ?? null;
+    }
+
+    private getFolderLinkAtCursor(): { link: string; source: string | null } | null {
         const activeView = this.workspace.getActiveViewOfType(MarkdownView);
         if (!activeView) return null;
         const cursor = activeView.editor.getCursor();
-        return getFolderLinkAtLinePosition(activeView.editor.getLine(cursor.line), cursor.ch);
+        const link = getFolderLinkAtLinePosition(activeView.editor.getLine(cursor.line), cursor.ch);
+        if (!link) return null;
+        return { link, source: activeView.file?.path ?? null };
     }
 
     private setupClickListener() {
@@ -60,6 +115,7 @@ export class FolderLinkManager {
             '[data-folder-link]',
             (el) => {
                 this.pendingFolderLink = el.dataset.folderLink!;
+                this.pendingFolderLinkSource = this.getSourcePathForElement(el);
             },
             true
         );
@@ -69,13 +125,21 @@ export class FolderLinkManager {
             'click',
             '.follow-link-popover',
             (_el, ev) => {
-                const folderLink = this.pendingFolderLink ?? this.getFolderLinkAtCursor();
+                let folderLink: string | null = this.pendingFolderLink;
+                let sourcePath: string | null = this.pendingFolderLinkSource;
+
+                if (!folderLink) {
+                    const atCursor = this.getFolderLinkAtCursor();
+                    folderLink = atCursor?.link ?? null;
+                    sourcePath = atCursor?.source ?? null;
+                }
                 this.pendingFolderLink = null;
+                this.pendingFolderLinkSource = null;
 
                 if (folderLink) {
                     ev.stopPropagation();
                     ev.preventDefault();
-                    this.handleFolderLinkAction(folderLink);
+                    this.handleFolderLinkAction(folderLink, sourcePath);
                 }
             },
             true
@@ -87,7 +151,10 @@ export class FolderLinkManager {
             '[data-folder-link]',
             (el, ev) => {
                 ev.stopPropagation();
-                this.handleFolderLinkAction(el.dataset.folderLink!);
+                this.handleFolderLinkAction(
+                    el.dataset.folderLink!,
+                    this.getSourcePathForElement(el)
+                );
             },
             true
         );
@@ -101,8 +168,11 @@ export class FolderLinkManager {
                 ev.preventDefault();
 
                 const folderLink = el.dataset.folderLink!;
+                const resolution = resolveFolderPath(folderLink, this.getSourcePathForElement(el));
+                if (resolution.kind !== 'folder') return;
+
                 const folder = this.folderService.currentValue.raw.find(
-                    (f) => f.path === getPathFromFolder(folderLink)
+                    (f) => f.path === resolution.path
                 );
                 if (!folder) return;
 
@@ -123,8 +193,8 @@ export class FolderLinkManager {
                 if (this.settingsService.getSetting('alwaysUpdate')) {
                     this.renameFolderLinksInFiles(
                         filesThatLink,
-                        getFolderFromPath(file.path),
-                        getFolderFromPath(oldPath),
+                        file.path,
+                        oldPath,
                         linksCount,
                         filesThatLink.length
                     );
@@ -165,8 +235,8 @@ export class FolderLinkManager {
                     alwaysUpdateButton.onclick = async () => {
                         await this.renameFolderLinksInFiles(
                             filesThatLink,
-                            getFolderFromPath(file.path),
-                            getFolderFromPath(oldPath),
+                            file.path,
+                            oldPath,
                             linksCount,
                             filesThatLink.length
                         );
@@ -179,8 +249,8 @@ export class FolderLinkManager {
                     justOnceButton.onclick = async () => {
                         await this.renameFolderLinksInFiles(
                             filesThatLink,
-                            getFolderFromPath(file.path),
-                            getFolderFromPath(oldPath),
+                            file.path,
+                            oldPath,
                             linksCount,
                             filesThatLink.length
                         );
@@ -209,19 +279,32 @@ export class FolderLinkManager {
 
     private async renameFolderLinksInFiles(
         files: TFile[],
-        newLink: string,
-        oldLink: string,
+        newFolderPath: string,
+        oldFolderPath: string,
         linkCount: number,
         filesCount: number
     ) {
+        // Group 1 is the link target (ends in "/"), group 2 the rest of the link.
+        const folderLinkRegex = /\[\[([^\]\|]+\/)([^\]]*)\]\]/g;
+
         for (const file of files) {
             try {
                 const content = await this.vault.read(file);
-                const regex = new RegExp(
-                    `(\\s*\\[\\[\\s*)${escapeRegex(oldLink)}([^\\]]*\\]\\]\\s*)`,
-                    'g'
+                const sourceDir = getParentFolderPath(file.path);
+                const updatedContent = content.replace(
+                    folderLinkRegex,
+                    (match, rawTarget: string) => {
+                        const resolution = resolveFolderPath(rawTarget, file.path);
+                        if (resolution.kind !== 'folder' || resolution.path !== oldFolderPath) {
+                            return match;
+                        }
+                        // Keep the link's style when rewriting the target.
+                        const newTarget = isRelativeFolderPath(rawTarget)
+                            ? ensureRelativePrefix(getRelativeFolderPath(newFolderPath, sourceDir))
+                            : newFolderPath;
+                        return match.replace(rawTarget, newTarget + '/');
+                    }
                 );
-                const updatedContent = content.replace(regex, `$1${newLink}$2`);
 
                 if (content !== updatedContent) {
                     await this.vault.modify(file, updatedContent);

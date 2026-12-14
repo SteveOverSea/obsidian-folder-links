@@ -1,7 +1,7 @@
 import { MarkdownRenderChild } from 'obsidian';
 import { RESOLVED_LINK_CLASS, UNRESOLVED_LINK_CLASS } from '../constants';
 import { IFileExplorerPlugin, IFolderWrapper } from '../types';
-import { getPathFromFolder } from 'src/util';
+import { resolveFolderPath } from 'src/util';
 
 export class FolderLinkView extends MarkdownRenderChild {
     static filesCorePlugin: IFileExplorerPlugin;
@@ -9,7 +9,9 @@ export class FolderLinkView extends MarkdownRenderChild {
 
     constructor(
         container: HTMLElement,
-        private targets: HTMLElement[]
+        private targets: HTMLElement[],
+        // The note these links are rendered in.
+        private sourcePath: string | null
     ) {
         super(container);
     }
@@ -20,21 +22,24 @@ export class FolderLinkView extends MarkdownRenderChild {
 
     render(): void {
         this.targets.forEach((target) => {
-            if ((!target.dataset.href && !target.dataset.folderLink) || !FolderLinkView.folders) {
+            const rawLink = target.dataset.href ?? target.dataset.folderLink;
+            if (!rawLink || !FolderLinkView.folders) {
                 return;
             }
 
-            let folderPath;
-            if (target.dataset.href) {
-                folderPath = getPathFromFolder(target.dataset.href);
-                target.dataset.folderLink = target.dataset.href;
-            } else if (target.dataset.folderLink) {
-                folderPath = getPathFromFolder(target.dataset.folderLink);
-            } else {
-                return;
+            // Stamp the raw link and its source for the click handlers.
+            target.dataset.folderLink = rawLink;
+            if (this.sourcePath) {
+                target.dataset.folderLinkSource = this.sourcePath;
             }
 
-            if (FolderLinkView.folders.asPathes.includes(folderPath)) {
+            const resolution = resolveFolderPath(rawLink, this.sourcePath);
+            const exists =
+                resolution.kind === 'vault-root' ||
+                (resolution.kind === 'folder' &&
+                    FolderLinkView.folders.asPathes.includes(resolution.path));
+
+            if (exists) {
                 target.addClass(RESOLVED_LINK_CLASS);
                 target.removeClass(UNRESOLVED_LINK_CLASS);
                 target.removeAttribute('data-href');
