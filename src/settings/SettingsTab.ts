@@ -27,6 +27,11 @@ export class SettingsTab extends PluginSettingTab {
                 name: 'Expand folder',
                 desc: 'When clicking a link, expand the folder in the file pane.',
                 control: { type: 'toggle', key: 'expandOnReveal' }
+            },
+            {
+                name: "Show '/' in graph view",
+                desc: 'Folder-link nodes in the graph view keep the trailing "/" they have in the editor.',
+                control: { type: 'toggle', key: 'showSlashInGraphView' }
             }
         ];
     }

@@ -22,7 +22,8 @@ function makeGraphManager(
     } = {}
 ) {
     const folders = options.folders ?? [];
-    const settings = options.settings ?? {};
+    // Mirrors DEFAULT_SETTINGS so the tests see production defaults.
+    const settings = Object.assign({ showSlashInGraphView: true }, options.settings);
     const sources = options.sources ?? {};
     const activeSourcePath = options.activeSourcePath ?? null;
 
@@ -54,7 +55,8 @@ function makeGraphManager(
         internals: manager as unknown as GraphInternals,
         folderService,
         fileExplorer,
-        linkSourceService
+        linkSourceService,
+        settings
     };
 }
 
@@ -260,6 +262,34 @@ describe('GraphViewManager', () => {
             renderer.setData({ nodes: { 'late/': {} } });
 
             expect(nodes['late/'].getDisplayText()).toBe('late/');
+        });
+
+        it('omits the trailing slash when the setting is off', () => {
+            const t = makeGraphManager({ settings: { showSlashInGraphView: false } });
+            const { graphView, nodes } = makeFakeGraphView(['a/b/']);
+            nodes['a/b/'].text = { text: 'b/' };
+
+            t.manager.addInstance(graphView as unknown as IGraphView);
+
+            expect(nodes['a/b/'].getDisplayText()).toBe('b');
+            expect(nodes['a/b/'].text?.text).toBe('b');
+        });
+
+        it('picks up a setting toggle without a reload', () => {
+            const t = makeGraphManager({});
+            const { graphView, nodes } = makeFakeGraphView(['a/b/']);
+            nodes['a/b/'].text = { text: 'b/' };
+
+            t.manager.addInstance(graphView as unknown as IGraphView);
+            expect(nodes['a/b/'].text?.text).toBe('b/');
+
+            t.settings.showSlashInGraphView = false;
+
+            // New sprites read the setting when they are created ...
+            expect(nodes['a/b/'].getDisplayText()).toBe('b');
+            // ... and existing ones refresh on the next label pass.
+            t.manager.update();
+            expect(nodes['a/b/'].text?.text).toBe('b');
         });
     });
 });

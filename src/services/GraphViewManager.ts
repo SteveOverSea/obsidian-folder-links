@@ -12,12 +12,6 @@ import LinkSourceService from './LinkSourceService';
 import { SettingsService } from './SettingsService';
 import { IFileExplorerPlugin, IGraphView } from 'src/types';
 
-// Folder-link labels show the folder's name, not the full link path.
-function folderLinkLabel(nodeId: string): string {
-    const folderPath = getPathFromFolder(nodeId);
-    return (folderPath.split('/').pop() ?? folderPath) + '/';
-}
-
 export class GraphViewManager {
     private instances: Set<IGraphView> = new Set();
 
@@ -165,16 +159,25 @@ export class GraphViewManager {
         }
     }
 
+    // Folder-link labels show the folder's name, not the full link path. The
+    // trailing "/" mirrors the editor and can be turned off (#13).
+    private folderLinkLabel(nodeId: string): string {
+        const folderPath = getPathFromFolder(nodeId);
+        const name = folderPath.split('/').pop() ?? folderPath;
+        return this.settingsService.getSetting('showSlashInGraphView') ? name + '/' : name;
+    }
+
     // The engine builds a node's label sprite from getDisplayText(), which cuts
     // the id at the last "/" — folder-link ids end in "/" and would come out
     // empty (#11). Override the derivation so sprites created at any point get
     // the right label, and refresh a sprite that already exists.
     private labelGraphNode(graphView: IGraphView, node: string) {
         const graphNode = graphView.view.dataEngine.renderer.nodeLookup[node];
-        const label = folderLinkLabel(node);
-        graphNode.getDisplayText = () => label;
+        // The setting is read when the sprite is built, so toggling it applies
+        // without a reload.
+        graphNode.getDisplayText = () => this.folderLinkLabel(node);
         if (graphNode.text) {
-            graphNode.text.text = label;
+            graphNode.text.text = this.folderLinkLabel(node);
         }
     }
 
