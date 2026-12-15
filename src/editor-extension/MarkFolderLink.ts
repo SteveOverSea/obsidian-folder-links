@@ -41,14 +41,20 @@ export const folderMarkPlugin = (getSourcePath: SourcePathProvider) =>
                         enter(node) {
                             const isInternalLink = node.type.name.includes('hmd-internal-link');
 
-                            if (!currentStart && !currentEnd && isInternalLink) {
+                            // Explicit null checks: a link at document
+                            // position 0 would make 0 a falsy "no link".
+                            if (currentStart === null && currentEnd === null && isInternalLink) {
                                 // start of a link
                                 currentStart = node.from;
                                 currentEnd = node.to;
-                            } else if (currentStart && isInternalLink) {
+                            } else if (currentStart !== null && isInternalLink) {
                                 // continue of a link
                                 currentEnd = node.to;
-                            } else if (currentStart && currentEnd && !isInternalLink) {
+                            } else if (
+                                currentStart !== null &&
+                                currentEnd !== null &&
+                                !isInternalLink
+                            ) {
                                 // end of a link
                                 const currentText = view.state.doc.sliceString(
                                     currentStart,
