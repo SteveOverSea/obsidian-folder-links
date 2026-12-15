@@ -8,7 +8,7 @@ Have you ever wanted to link to a folder? This plugin adds a frequently requeste
 -   Click on link to a non-existing folder creates new folder
 -   File-relative folder links (`[[./Folder/]]`, `[[../Folder/]]`) are resolved against the note that contains them, like Obsidian resolves relative file links
 -   resolved/unresolved styling
--   Outgoing links & graph view support
+-   Outgoing links & graph view support (global **and** local graph)
 -   Auto-renaming folder links after renaming or moving folder (same as with regular markdown files)
 -   supports usage of display text (e.g. `[[MyFolder/ | MyCustomText]]`)
 

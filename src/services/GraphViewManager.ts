@@ -26,8 +26,14 @@ export class GraphViewManager {
         this.update();
     }
 
+    // The global graph view names its data engine `dataEngine`, the local
+    // graph view names it `engine` — same class, different field name.
+    private engineOf(graphView: IGraphView) {
+        return graphView.view.dataEngine ?? graphView.view.engine;
+    }
+
     addInstance(graphView: IGraphView) {
-        if (!graphView.view.dataEngine?.renderer) {
+        if (!this.engineOf(graphView)?.renderer) {
             return;
         }
 
@@ -104,11 +110,12 @@ export class GraphViewManager {
     }
 
     updateInstance(graphView: IGraphView) {
-        if (!graphView.view.dataEngine?.renderer) {
+        const renderer = this.engineOf(graphView)?.renderer;
+        if (!renderer) {
             return;
         }
-        const onNodeClick = graphView.view.dataEngine.renderer.onNodeClick;
-        graphView.view.dataEngine.renderer.onNodeClick = (event, path) => {
+        const onNodeClick = renderer.onNodeClick;
+        renderer.onNodeClick = (event, path) => {
             if (isFolderLink(path)) {
                 this.handleGraphNodeClick(path);
                 return;
@@ -119,7 +126,7 @@ export class GraphViewManager {
         const graphNodeColor = getComputedStyle(activeDocument.body)
             .getPropertyValue('--graph-node')
             .trim();
-        const nodes = Object.keys(graphView.view.dataEngine.renderer.nodeLookup);
+        const nodes = Object.keys(renderer.nodeLookup);
 
         for (const node of nodes) {
             if (isFolderLink(node)) {
@@ -131,17 +138,16 @@ export class GraphViewManager {
 
                 this.labelGraphNode(graphView, node);
 
+                const element = renderer.nodeLookup[node];
                 if (existingFolder) {
-                    graphView.view.dataEngine.renderer.nodeLookup[node]._folderLink =
-                        existingFolder;
+                    element._folderLink = existingFolder;
 
-                    const element = graphView.view.dataEngine.renderer.nodeLookup[node];
-                    const renderer = graphView.view.renderer;
+                    const viewRenderer = graphView.view.renderer;
 
-                    graphView.view.dataEngine.renderer.nodeLookup[node].getFillColor = () => {
+                    element.getFillColor = () => {
                         if (
                             element.type === 'unresolved' &&
-                            renderer?.getHighlightNode()?.id != element.id
+                            viewRenderer?.getHighlightNode()?.id != element.id
                         ) {
                             return { a: 1, rgb: hexToDecimalRGB(graphNodeColor).decimal };
                         } else {
@@ -149,9 +155,8 @@ export class GraphViewManager {
                         }
                     };
                 } else {
-                    graphView.view.dataEngine.renderer.nodeLookup[node].getFillColor =
-                        graphView.view.dataEngine.renderer.nodeLookup[node].__proto__.getFillColor;
-                    graphView.view.dataEngine.renderer.nodeLookup[node]._folderLink = null;
+                    element.getFillColor = element.__proto__.getFillColor;
+                    element._folderLink = null;
                 }
                 // trigger rerender
                 graphView.onResize();
@@ -172,7 +177,10 @@ export class GraphViewManager {
     // empty (#11). Override the derivation so sprites created at any point get
     // the right label, and refresh a sprite that already exists.
     private labelGraphNode(graphView: IGraphView, node: string) {
-        const graphNode = graphView.view.dataEngine.renderer.nodeLookup[node];
+        const graphNode = this.engineOf(graphView)?.renderer.nodeLookup[node];
+        if (!graphNode) {
+            return;
+        }
         // The setting is read when the sprite is built, so toggling it applies
         // without a reload.
         graphNode.getDisplayText = () => this.folderLinkLabel(node);
@@ -184,7 +192,10 @@ export class GraphViewManager {
     // renderer.setData is the engine's node-creation entry point; re-label
     // afterwards so folder nodes added after addInstance are labelled too.
     private wrapRendererSetData(graphView: IGraphView) {
-        const renderer = graphView.view.dataEngine.renderer;
+        const renderer = this.engineOf(graphView)?.renderer;
+        if (!renderer) {
+            return;
+        }
         const original = renderer.setData.bind(renderer);
         renderer.setData = (data: unknown) => {
             original(data);
@@ -193,7 +204,7 @@ export class GraphViewManager {
     }
 
     private relabelFolderNodes(graphView: IGraphView) {
-        const renderer = graphView.view.dataEngine?.renderer;
+        const renderer = this.engineOf(graphView)?.renderer;
         if (!renderer) {
             return;
         }

@@ -11,18 +11,23 @@ interface IGraphNode {
     __proto__: IGraphNode;
 }
 
+type IGraphDataEngine = {
+    renderer: {
+        onNodeClick: (event: MouseEvent, path: string) => void;
+        getHighlightNode: () => IGraphNode | null;
+        nodes: IGraphNode[];
+        nodeLookup: { [key: string]: IGraphNode };
+        // Entry point through which the engine creates graph nodes.
+        setData: (data: unknown) => void;
+    };
+};
+
 export interface IGraphView extends WorkspaceLeaf {
     view: WorkspaceLeaf['view'] & {
-        dataEngine: {
-            renderer: {
-                onNodeClick: (event: MouseEvent, path: string) => void;
-                getHighlightNode: () => IGraphNode | null;
-                nodes: IGraphNode[];
-                nodeLookup: { [key: string]: IGraphNode };
-                // Entry point through which the engine creates graph nodes.
-                setData: (data: unknown) => void;
-            };
-        };
+        // The global graph view names its data engine `dataEngine`, the local
+        // graph view names it `engine` — same class, different field.
+        dataEngine?: IGraphDataEngine;
+        engine?: IGraphDataEngine;
         // Legacy renderer of the graph view; only the highlight node is used.
         renderer?: {
             getHighlightNode: () => IGraphNode | null;

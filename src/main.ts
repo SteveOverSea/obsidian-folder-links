@@ -170,8 +170,14 @@ export default class FolderLinksPlugin extends Plugin {
                 this.outgoingLinkManager = undefined;
             }
         );
+        // Both graph views: the global graph and the per-note local graph.
+        this.setupGraphWatcher(CorePluginId.GraphView);
+        this.setupGraphWatcher(CorePluginId.LocalGraph);
+    }
+
+    private setupGraphWatcher(id: CorePluginId) {
         this.corePluginService.registerWatcher<IGraphView>(
-            CorePluginId.GraphView,
+            id,
             (leaf) => {
                 this.graphViewManager.addInstance(leaf);
             },

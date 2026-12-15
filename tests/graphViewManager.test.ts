@@ -74,7 +74,7 @@ type FakeNode = {
     getFillColor: () => { a: number; rgb: number };
 };
 
-function makeFakeGraphView(nodeIds: string[]) {
+function makeFakeGraphView(nodeIds: string[], options: { local?: boolean } = {}) {
     const nodes: Record<string, FakeNode> = {};
     const makeNode = (id: string): FakeNode => ({
         id,
@@ -104,7 +104,13 @@ function makeFakeGraphView(nodeIds: string[]) {
         })
     };
 
-    const graphView = { view: { dataEngine: { renderer } }, onResize: vi.fn() };
+    // The global graph view names the engine `dataEngine`, the local graph
+    // view names it `engine`.
+    const engine = { renderer };
+    const graphView = {
+        view: options.local ? { engine } : { dataEngine: engine },
+        onResize: vi.fn()
+    };
     return { graphView, renderer, nodes };
 }
 
@@ -290,6 +296,29 @@ describe('GraphViewManager', () => {
             // ... and existing ones refresh on the next label pass.
             t.manager.update();
             expect(nodes['a/b/'].text?.text).toBe('b');
+        });
+    });
+
+    describe('local graph view (engine field)', () => {
+        it('labels folder nodes of views that name the engine `engine`', () => {
+            const t = makeGraphManager({});
+            const { graphView, nodes } = makeFakeGraphView(['a/b/'], { local: true });
+
+            t.manager.addInstance(graphView as unknown as IGraphView);
+
+            expect(nodes['a/b/'].getDisplayText()).toBe('b/');
+        });
+
+        it('routes folder-node clicks of local graph views to the folder action', () => {
+            const t = makeGraphManager({ folders: [{ path: 'a/b' }] });
+            const { graphView, renderer } = makeFakeGraphView(['a/b/'], { local: true });
+
+            t.manager.addInstance(graphView as unknown as IGraphView);
+
+            renderer.onNodeClick(null as unknown as MouseEvent, 'a/b/');
+
+            expect(t.folderService.createFolder).not.toHaveBeenCalled();
+            expect(t.fileExplorer.view.revealInFolder).toHaveBeenCalled();
         });
     });
 });
