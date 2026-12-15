@@ -396,6 +396,35 @@ describe('FolderLinkManager', () => {
 
             expect(t.vault.modify).not.toHaveBeenCalled();
         });
+
+        it('rewrites links through a renamed parent folder', async () => {
+            const file = new TFile('note.md');
+            const t = makeManager({ contents: { 'note.md': '[[old/child/]] and [[old/]]' } });
+
+            await t.internals.renameFolderLinksInFiles([file], 'new', 'old', 2, 1);
+
+            expect(t.modifyCalls[0].content).toBe('[[new/child/]] and [[new/]]');
+        });
+
+        it('rewrites relative links that reach into a renamed folder', async () => {
+            // The note did not move: ../.. still reaches into the renamed folder.
+            const file = new TFile('a/b/note.md');
+            const t = makeManager({ contents: { 'a/b/note.md': '[[../../old/child/]]' } });
+
+            await t.internals.renameFolderLinksInFiles([file], 'new', 'old', 1, 1);
+
+            expect(t.modifyCalls[0].content).toBe('[[../../new/child/]]');
+        });
+
+        it('leaves relative links inside the renamed folder alone', async () => {
+            // The note moved with the folder; its relative link is still correct.
+            const file = new TFile('new/a.md');
+            const t = makeManager({ contents: { 'new/a.md': '[[./child/]]' } });
+
+            await t.internals.renameFolderLinksInFiles([file], 'new', 'old', 0, 1);
+
+            expect(t.vault.modify).not.toHaveBeenCalled();
+        });
     });
 
     describe('renameAfterUpdateCb', () => {

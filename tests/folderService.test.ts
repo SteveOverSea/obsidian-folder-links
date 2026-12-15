@@ -98,6 +98,22 @@ describe('FolderService', () => {
 
             expect(service.getLinkedFiles('project-2')).toEqual([]);
         });
+
+        it('finds files with links through the folder (ancestor rename)', () => {
+            const { vault } = makeVault(['old'], ['a/x.md']);
+            const cache = makeMetadataCache({ 'a/x.md': { 'old/child/': 1 } });
+            const service = new FolderService(vault, cache, makeEventService(handlers));
+
+            expect(service.getLinkedFiles('old')).toEqual([{ path: 'a/x.md' }]);
+        });
+
+        it('does not confuse folders sharing a name prefix', () => {
+            const { vault } = makeVault(['folder1'], ['a/x.md']);
+            const cache = makeMetadataCache({ 'a/x.md': { 'folder10/': 1 } });
+            const service = new FolderService(vault, cache, makeEventService(handlers));
+
+            expect(service.getLinkedFiles('folder1')).toEqual([]);
+        });
     });
 
     describe('getFolderLinkCountInFile(s)', () => {
@@ -136,6 +152,15 @@ describe('FolderService', () => {
                     'a/old'
                 )
             ).toBe(5);
+        });
+
+        it('counts links through the folder as well', () => {
+            const { vault } = makeVault(['a/old'], ['a/x.md']);
+            const cache = makeMetadataCache({ 'a/x.md': { './old/child/': 4, './other/': 1 } });
+            const service = new FolderService(vault, cache, makeEventService(handlers));
+
+            // './old/child/' resolves to a/old/child, inside a/old.
+            expect(service.getFolderLinkCountInFile({ path: 'a/x.md' } as TFile, 'a/old')).toBe(4);
         });
     });
 

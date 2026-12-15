@@ -94,13 +94,17 @@ export default class FolderService {
         this.observers.clear();
     }
 
-    // Whether a folder link resolves to folderPath from the given source file.
+    // Whether a folder link resolves to folderPath or anywhere inside it:
+    // renaming a parent folder breaks links through it just the same.
     private linkPointsAtFolder(linkText: string, sourcePath: string, folderPath: string): boolean {
         if (!linkText.endsWith('/')) {
             return false;
         }
         const resolution = resolveFolderPath(linkText, sourcePath);
-        return resolution.kind === 'folder' && resolution.path === folderPath;
+        if (resolution.kind !== 'folder') {
+            return false;
+        }
+        return resolution.path === folderPath || resolution.path.startsWith(folderPath + '/');
     }
 
     getLinkedFiles(folderPath: string): TFile[] {

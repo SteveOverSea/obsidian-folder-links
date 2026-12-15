@@ -295,13 +295,26 @@ export class FolderLinkManager {
                     folderLinkRegex,
                     (match, rawTarget: string) => {
                         const resolution = resolveFolderPath(rawTarget, file.path);
-                        if (resolution.kind !== 'folder' || resolution.path !== oldFolderPath) {
+                        if (resolution.kind !== 'folder') {
                             return match;
                         }
+                        // The link points at the renamed folder itself or
+                        // somewhere inside it — renaming a parent folder
+                        // breaks links through it just the same.
+                        const prefix = oldFolderPath + '/';
+                        let rest: string;
+                        if (resolution.path === oldFolderPath) {
+                            rest = '';
+                        } else if (resolution.path.startsWith(prefix)) {
+                            rest = resolution.path.slice(prefix.length);
+                        } else {
+                            return match;
+                        }
+                        const newPath = rest === '' ? newFolderPath : newFolderPath + '/' + rest;
                         // Keep the link's style when rewriting the target.
                         const newTarget = isRelativeFolderPath(rawTarget)
-                            ? ensureRelativePrefix(getRelativeFolderPath(newFolderPath, sourceDir))
-                            : newFolderPath;
+                            ? ensureRelativePrefix(getRelativeFolderPath(newPath, sourceDir))
+                            : newPath;
                         return match.replace(rawTarget, newTarget + '/');
                     }
                 );
