@@ -115,7 +115,7 @@ export class GraphViewManager {
             onNodeClick(event, path);
         };
 
-        const graphNodeColor = getComputedStyle(document.body)
+        const graphNodeColor = getComputedStyle(activeDocument.body)
             .getPropertyValue('--graph-node')
             .trim();
         const nodes = Object.keys(graphView.view.dataEngine.renderer.nodeLookup);
@@ -130,8 +130,10 @@ export class GraphViewManager {
 
                 const folderPath = getPathFromFolder(node);
                 const displayText = (folderPath.split('/').pop() ?? folderPath) + '/';
-                if (graphView.view.dataEngine.renderer.nodeLookup[node].text) {
-                    graphView.view.dataEngine.renderer.nodeLookup[node].text!.text = displayText;
+                // Hoisted: TS 4.7 does not narrow repeated element-access chains.
+                const nodeText = graphView.view.dataEngine.renderer.nodeLookup[node].text;
+                if (nodeText) {
+                    nodeText.text = displayText;
                 }
 
                 if (existingFolder) {

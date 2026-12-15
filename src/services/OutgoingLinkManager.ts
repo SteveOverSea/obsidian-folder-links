@@ -24,7 +24,7 @@ export class OutgoingLinkmanager {
     private debounce(func: () => void, wait: number) {
         let timeout: number | undefined;
         return () => {
-            if (timeout) clearTimeout(timeout);
+            if (timeout) window.clearTimeout(timeout);
             timeout = window.setTimeout(func, wait);
         };
     }

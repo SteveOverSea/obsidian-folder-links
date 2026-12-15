@@ -82,8 +82,8 @@ export const folderMarkPlugin = (getSourcePath: SourcePathProvider) =>
                                     }
 
                                     builder.add(
-                                        currentStart!,
-                                        currentEnd!,
+                                        currentStart,
+                                        currentEnd,
                                         Decoration.mark({
                                             class: resolvedClass + ' folder-link',
                                             attributes

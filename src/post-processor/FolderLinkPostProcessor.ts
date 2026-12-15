@@ -1,6 +1,6 @@
 import { MarkdownPostProcessor, MarkdownPostProcessorContext } from 'obsidian';
 import { FolderLinkView } from './FolderLinkView';
-import { IFileExplorerPlugin, IFolderWrapper } from 'src/types';
+import { IFolderWrapper } from 'src/types';
 import { Observable } from 'zen-observable-ts';
 
 class FolderLinkPostProcessor {

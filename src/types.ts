@@ -19,7 +19,10 @@ export interface IGraphView extends WorkspaceLeaf {
                 nodeLookup: { [key: string]: IGraphNode };
             };
         };
-        renderer: any;
+        // Legacy renderer of the graph view; only the highlight node is used.
+        renderer?: {
+            getHighlightNode: () => IGraphNode | null;
+        };
     };
 }
 
@@ -45,14 +48,17 @@ export type IFolderWrapper = {
     asPathes: string[];
 };
 
+export interface I18next {
+    t(key: string, placeholders?: Record<string, string>): string;
+}
+
 declare global {
     interface Window {
-        [key: string]: any;
+        // Obsidian's internal i18n instance; not part of lib.dom.
+        i18next?: I18next;
     }
 }
 
 export interface ISettingsPlugin {
     saveSettings(): Promise<void>;
 }
-
-export interface Service {}

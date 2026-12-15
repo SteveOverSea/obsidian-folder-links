@@ -62,7 +62,7 @@ class LeafWatcher<T extends WorkspaceLeaf> {
 }
 
 export default class CorePluginService {
-    private watchers: Map<String, LeafWatcher<WorkspaceLeaf>> = new Map();
+    private watchers: Map<string, LeafWatcher<WorkspaceLeaf>> = new Map();
 
     constructor(private workspace: Workspace) {
         this.workspace.on('active-leaf-change', (leaf) => {

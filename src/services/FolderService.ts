@@ -48,7 +48,7 @@ export default class FolderService {
     }
 
     createFolder(path: string) {
-        this.vault.createFolder(path);
+        void this.vault.createFolder(path);
     }
 
     findExistingFolderRaw(folder: TFolder): TFolder | undefined {

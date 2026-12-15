@@ -15,9 +15,9 @@ export function hexToDecimalRGB(hex: string) {
     hex = hex.replace('#', '');
 
     // Parse hex components
-    const r = parseInt(hex.substr(0, 2), 16);
-    const g = parseInt(hex.substr(2, 2), 16);
-    const b = parseInt(hex.substr(4, 2), 16);
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
 
     // Combine into single decimal number
     // Formula: (R << 16) + (G << 8) + B
@@ -203,12 +203,12 @@ export function resolveGraphFolderTarget(
     return { kind: 'ambiguous', paths: Array.from(paths) };
 }
 
-export function isFolderLink(string: any) {
-    return string.endsWith('/');
+export function isFolderLink(value: string) {
+    return value.endsWith('/');
 }
 
 export function getFolderLinkAtLinePosition(line: string, ch: number): string | null {
-    const regex = /\[\[([^\]\|]+\/)[^\]]*\]\]/g;
+    const regex = /\[\[([^\]|]+\/)[^\]]*\]\]/g;
     let m;
     while ((m = regex.exec(line)) !== null) {
         if (ch >= m.index && ch <= m.index + m[0].length) {
@@ -218,20 +218,20 @@ export function getFolderLinkAtLinePosition(line: string, ch: number): string | 
     return null;
 }
 
-export function isMarkdownFile(string: any) {
-    return string.endsWith('.md');
+export function isMarkdownFile(value: string) {
+    return value.endsWith('.md');
 }
 
 export function debounce<T>(source: Observable<T>, delay: number): Observable<T> {
     return new Observable<T>((observer) => {
-        let timeoutId: NodeJS.Timeout | null = null;
+        let timeoutId: number | null = null;
 
         const subscription = source.subscribe({
             next(value) {
                 if (timeoutId) {
-                    clearTimeout(timeoutId);
+                    window.clearTimeout(timeoutId);
                 }
-                timeoutId = setTimeout(() => {
+                timeoutId = window.setTimeout(() => {
                     observer.next(value);
                 }, delay);
             },
@@ -245,7 +245,7 @@ export function debounce<T>(source: Observable<T>, delay: number): Observable<T>
 
         return () => {
             if (timeoutId) {
-                clearTimeout(timeoutId);
+                window.clearTimeout(timeoutId);
             }
             subscription.unsubscribe();
         };

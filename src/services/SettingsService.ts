@@ -13,10 +13,10 @@ export class SettingsService {
 
     async setSetting<K extends keyof PluginSettings>(key: K, value: PluginSettings[K]) {
         this.settings[key] = value;
-        this.saveSettings();
+        await this.saveSettings();
     }
 
     async saveSettings() {
-        this.plugin.saveSettings();
+        await this.plugin.saveSettings();
     }
 }

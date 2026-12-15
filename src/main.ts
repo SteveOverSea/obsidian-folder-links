@@ -1,5 +1,5 @@
 import { EditorView } from '@codemirror/view';
-import { MarkdownView, Plugin, WorkspaceLeaf } from 'obsidian';
+import { MarkdownView, Plugin } from 'obsidian';
 import { CorePluginId } from './constants';
 import { folderField } from './editor-extension/FolderStateField';
 import { folderUpdater } from './editor-extension/FolderUpdater';
@@ -23,7 +23,9 @@ import { SettingsService } from './services/SettingsService';
 import { WorkspaceService } from './services/WorkspaceService';
 
 export default class FolderLinksPlugin extends Plugin {
-    private settings: PluginSettings;
+    // Public on purpose: the declarative settings API (1.13+) reads/writes
+    // plugin.settings by key and persists through the base class.
+    settings: PluginSettings;
     private settingsService: SettingsService;
     private workspaceService: WorkspaceService;
     private translationService: TranslationService;
@@ -39,15 +41,14 @@ export default class FolderLinksPlugin extends Plugin {
     private obsidianOutgoingLink: IOutgoingLink | undefined;
 
     onload() {
-        try {
-            this.setup();
-        } catch (error) {
+        // setup() is async: rejections land here instead of becoming unhandled.
+        this.setup().catch((error: unknown) => {
             if (error instanceof UserHandableError) {
                 showErrorNotice(error.message);
             } else {
                 showErrorNotice('An internal error occured.');
             }
-        }
+        });
     }
 
     async setup() {
@@ -78,7 +79,7 @@ export default class FolderLinksPlugin extends Plugin {
 
     private async setupSettings() {
         await this.loadSettings();
-        this.addSettingTab(new SettingsTab(this.app, this, this.settings));
+        this.addSettingTab(new SettingsTab(this.app, this));
     }
 
     private async loadSettings() {

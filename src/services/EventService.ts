@@ -10,8 +10,24 @@ export enum EventType {
 export default class EventService {
     constructor(private plugin: Plugin) {}
 
-    onVaultEvent(type: EventType, callback: (file: TAbstractFile) => any) {
-        this.plugin.registerEvent(this.plugin.app.vault.on(type as any, callback));
+    // vault.on is overloaded per event name, so a union-typed name would need an
+    // unsafe cast; the switch maps each EventType onto its typed overload instead.
+    onVaultEvent(type: EventType, callback: (file: TAbstractFile) => void): void {
+        const { vault } = this.plugin.app;
+        switch (type) {
+            case EventType.Create:
+                this.plugin.registerEvent(vault.on('create', callback));
+                break;
+            case EventType.Rename:
+                this.plugin.registerEvent(vault.on('rename', callback));
+                break;
+            case EventType.Delete:
+                this.plugin.registerEvent(vault.on('delete', callback));
+                break;
+            case EventType.Modify:
+                this.plugin.registerEvent(vault.on('modify', callback));
+                break;
+        }
     }
 
     static waitForLayoutReady(app: App): Promise<void> {

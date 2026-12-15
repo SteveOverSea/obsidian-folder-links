@@ -75,7 +75,7 @@ export class FolderLinkManager {
     }
 
     private revealFolder(folder: TFolder) {
-        this.workspace.revealLeaf(this.fileExplorer);
+        void this.workspace.revealLeaf(this.fileExplorer);
         this.fileExplorer.view.revealInFolder?.(folder);
 
         if (this.settingsService.getSetting('expandOnReveal')) {
@@ -177,7 +177,7 @@ export class FolderLinkManager {
                 if (!folder) return;
 
                 const menu = new Menu();
-                this.workspace.trigger('file-menu' as any, menu, folder, 'link-context-menu');
+                this.workspace.trigger('file-menu', menu, folder, 'link-context-menu');
                 menu.showAtMouseEvent(ev as MouseEvent);
             },
             true
@@ -191,7 +191,7 @@ export class FolderLinkManager {
 
             if (filesThatLink.length) {
                 if (this.settingsService.getSetting('alwaysUpdate')) {
-                    this.renameFolderLinksInFiles(
+                    void this.renameFolderLinksInFiles(
                         filesThatLink,
                         file.path,
                         oldPath,
@@ -201,8 +201,8 @@ export class FolderLinkManager {
                 } else {
                     let modal: Modal;
                     const modalBody = new DocumentFragment();
-                    const firstParagraph = document.createElement('p');
-                    const secondParagraph = document.createElement('p');
+                    const firstParagraph = createEl('p');
+                    const secondParagraph = createEl('p');
 
                     firstParagraph.textContent = this.translationService
                         .getTranslation('dialogue.label-confirm-update-link-to-file')
@@ -228,9 +228,9 @@ export class FolderLinkManager {
                         }
                     );
 
-                    const buttonContainer = document.createElement('div');
+                    const buttonContainer = createDiv();
                     buttonContainer.classList.add('modal-button-container');
-                    const alwaysUpdateButton = document.createElement('button');
+                    const alwaysUpdateButton = createEl('button');
                     alwaysUpdateButton.textContent = 'Always update';
                     alwaysUpdateButton.onclick = async () => {
                         await this.renameFolderLinksInFiles(
@@ -244,7 +244,7 @@ export class FolderLinkManager {
                         modal.close();
                     };
                     buttonContainer.appendChild(alwaysUpdateButton);
-                    const justOnceButton = document.createElement('button');
+                    const justOnceButton = createEl('button');
                     justOnceButton.textContent = 'Just once';
                     justOnceButton.onclick = async () => {
                         await this.renameFolderLinksInFiles(
@@ -257,7 +257,7 @@ export class FolderLinkManager {
                         modal.close();
                     };
                     buttonContainer.appendChild(justOnceButton);
-                    const doNotUpdateButton = document.createElement('button');
+                    const doNotUpdateButton = createEl('button');
                     doNotUpdateButton.textContent = 'Do not update';
                     doNotUpdateButton.onclick = async () => {
                         modal.close();
@@ -285,7 +285,7 @@ export class FolderLinkManager {
         filesCount: number
     ) {
         // Group 1 is the link target (ends in "/"), group 2 the rest of the link.
-        const folderLinkRegex = /\[\[([^\]\|]+\/)([^\]]*)\]\]/g;
+        const folderLinkRegex = /\[\[([^\]|]+\/)([^\]]*)\]\]/g;
 
         for (const file of files) {
             try {
@@ -309,7 +309,7 @@ export class FolderLinkManager {
                 if (content !== updatedContent) {
                     await this.vault.modify(file, updatedContent);
                 }
-            } catch (error) {
+            } catch {
                 throw new Error(`Failed to update links in ${file.path}:`);
             }
         }
