@@ -12,6 +12,12 @@ import LinkSourceService from './LinkSourceService';
 import { SettingsService } from './SettingsService';
 import { IFileExplorerPlugin, IGraphView } from 'src/types';
 
+// Folder-link labels show the folder's name, not the full link path.
+function folderLinkLabel(nodeId: string): string {
+    const folderPath = getPathFromFolder(nodeId);
+    return (folderPath.split('/').pop() ?? folderPath) + '/';
+}
+
 export class GraphViewManager {
     private instances: Set<IGraphView> = new Set();
 
@@ -32,6 +38,7 @@ export class GraphViewManager {
         }
 
         this.instances.add(graphView);
+        this.wrapRendererSetData(graphView);
         this.updateInstance(graphView);
     }
 
@@ -128,13 +135,7 @@ export class GraphViewManager {
                         ? this.folderService.currentValue.raw.find((f) => f.path === target.path)
                         : undefined;
 
-                const folderPath = getPathFromFolder(node);
-                const displayText = (folderPath.split('/').pop() ?? folderPath) + '/';
-                // Hoisted: TS 4.7 does not narrow repeated element-access chains.
-                const nodeText = graphView.view.dataEngine.renderer.nodeLookup[node].text;
-                if (nodeText) {
-                    nodeText.text = displayText;
-                }
+                this.labelGraphNode(graphView, node);
 
                 if (existingFolder) {
                     graphView.view.dataEngine.renderer.nodeLookup[node]._folderLink =
@@ -160,6 +161,42 @@ export class GraphViewManager {
                 }
                 // trigger rerender
                 graphView.onResize();
+            }
+        }
+    }
+
+    // The engine builds a node's label sprite from getDisplayText(), which cuts
+    // the id at the last "/" — folder-link ids end in "/" and would come out
+    // empty (#11). Override the derivation so sprites created at any point get
+    // the right label, and refresh a sprite that already exists.
+    private labelGraphNode(graphView: IGraphView, node: string) {
+        const graphNode = graphView.view.dataEngine.renderer.nodeLookup[node];
+        const label = folderLinkLabel(node);
+        graphNode.getDisplayText = () => label;
+        if (graphNode.text) {
+            graphNode.text.text = label;
+        }
+    }
+
+    // renderer.setData is the engine's node-creation entry point; re-label
+    // afterwards so folder nodes added after addInstance are labelled too.
+    private wrapRendererSetData(graphView: IGraphView) {
+        const renderer = graphView.view.dataEngine.renderer;
+        const original = renderer.setData.bind(renderer);
+        renderer.setData = (data: unknown) => {
+            original(data);
+            this.relabelFolderNodes(graphView);
+        };
+    }
+
+    private relabelFolderNodes(graphView: IGraphView) {
+        const renderer = graphView.view.dataEngine?.renderer;
+        if (!renderer) {
+            return;
+        }
+        for (const node of Object.keys(renderer.nodeLookup)) {
+            if (isFolderLink(node)) {
+                this.labelGraphNode(graphView, node);
             }
         }
     }

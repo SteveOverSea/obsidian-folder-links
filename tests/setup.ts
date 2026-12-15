@@ -4,3 +4,10 @@
 export {};
 
 (globalThis as unknown as { window: unknown }).window = globalThis;
+
+// GraphViewManager.updateInstance reads the theme's --graph-node colour through
+// getComputedStyle(activeDocument.body); neither exists in the node environment.
+(globalThis as unknown as { activeDocument: unknown }).activeDocument = { body: {} };
+(globalThis as unknown as { getComputedStyle: unknown }).getComputedStyle = () => ({
+    getPropertyValue: () => ''
+});

@@ -1,6 +1,6 @@
 import type FolderService from '../src/services/FolderService';
 import type LinkSourceService from '../src/services/LinkSourceService';
-import type { IFileExplorerPlugin } from '../src/types';
+import type { IFileExplorerPlugin, IGraphView } from '../src/types';
 import type { SettingsService } from '../src/services/SettingsService';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { notices } from './obsidian-mock';
@@ -60,6 +60,50 @@ function makeGraphManager(
 
 function messages() {
     return notices.map((n) => n.message);
+}
+
+// Minimal stand-in for the graph view: nodes derive their label from the id at
+// the last "/" (the engine's behaviour — empty for ids ending in "/"), and the
+// label sprite only exists once the engine "renders" the node.
+type FakeNode = {
+    id: string;
+    text?: { text: string };
+    getDisplayText: () => string;
+    getFillColor: () => { a: number; rgb: number };
+};
+
+function makeFakeGraphView(nodeIds: string[]) {
+    const nodes: Record<string, FakeNode> = {};
+    const makeNode = (id: string): FakeNode => ({
+        id,
+        text: undefined,
+        getDisplayText() {
+            const cut = this.id.lastIndexOf('/');
+            return cut === -1 ? this.id : this.id.slice(cut + 1);
+        },
+        getFillColor: () => ({ a: 1, rgb: 0 })
+    });
+    for (const id of nodeIds) {
+        nodes[id] = makeNode(id);
+    }
+
+    const renderer = {
+        nodeLookup: nodes,
+        onNodeClick: vi.fn(),
+        getHighlightNode: () => null,
+        nodes: [],
+        // Stands in for the engine's setData: adds nodes the graph learned about.
+        setData: vi.fn((data: { nodes: Record<string, unknown> }) => {
+            for (const id of Object.keys(data.nodes)) {
+                if (!nodes[id]) {
+                    nodes[id] = makeNode(id);
+                }
+            }
+        })
+    };
+
+    const graphView = { view: { dataEngine: { renderer } }, onResize: vi.fn() };
+    return { graphView, renderer, nodes };
 }
 
 describe('GraphViewManager', () => {
@@ -181,6 +225,41 @@ describe('GraphViewManager', () => {
 
             expect(messages()).toEqual(['FolderLinks: This folder link cannot be resolved.']);
             expect(t.folderService.createFolder).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('graph node labelling', () => {
+        it('overrides the label derivation even before the sprite exists', () => {
+            const t = makeGraphManager({ folders: [{ path: 'project-2' }] });
+            const { graphView, nodes } = makeFakeGraphView(['project-2/', 'note.md']);
+
+            t.manager.addInstance(graphView as unknown as IGraphView);
+
+            expect(nodes['project-2/'].getDisplayText()).toBe('project-2/');
+            expect(nodes['note.md'].getDisplayText()).toBe('note.md');
+        });
+
+        it('refreshes a sprite that already exists', () => {
+            const t = makeGraphManager({});
+            const { graphView, nodes } = makeFakeGraphView(['a/b/']);
+            // The engine builds the sprite from the empty default derivation.
+            nodes['a/b/'].text = { text: nodes['a/b/'].getDisplayText() };
+
+            t.manager.addInstance(graphView as unknown as IGraphView);
+
+            expect(nodes['a/b/'].text?.text).toBe('b/');
+        });
+
+        it('labels folder nodes the engine creates later via setData', () => {
+            const t = makeGraphManager({});
+            const { graphView, renderer, nodes } = makeFakeGraphView(['known/']);
+
+            t.manager.addInstance(graphView as unknown as IGraphView);
+
+            // A later graph render (metadata change) adds a new folder node.
+            renderer.setData({ nodes: { 'late/': {} } });
+
+            expect(nodes['late/'].getDisplayText()).toBe('late/');
         });
     });
 });

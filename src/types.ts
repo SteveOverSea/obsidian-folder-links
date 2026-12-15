@@ -6,6 +6,8 @@ interface IGraphNode {
     text?: { text: string };
     _folderLink?: TFolder | null;
     getFillColor: () => { a: number; rgb: number };
+    // Engine hook the label sprite is built from; folder links override it.
+    getDisplayText: () => string;
     __proto__: IGraphNode;
 }
 
@@ -17,6 +19,8 @@ export interface IGraphView extends WorkspaceLeaf {
                 getHighlightNode: () => IGraphNode | null;
                 nodes: IGraphNode[];
                 nodeLookup: { [key: string]: IGraphNode };
+                // Entry point through which the engine creates graph nodes.
+                setData: (data: unknown) => void;
             };
         };
         // Legacy renderer of the graph view; only the highlight node is used.
