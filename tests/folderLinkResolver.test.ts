@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    folderLinkHrefFromText,
     getFolderPathTarget,
     getParentFolderPath,
     getRelativeFolderPath,
@@ -7,6 +8,25 @@ import {
     resolveFolderPath,
     resolveGraphFolderTarget
 } from '../src/util';
+
+describe('folderLinkHrefFromText', () => {
+    it.each([
+        ['project-2/', 'project-2/'],
+        ['project-2/ | label', 'project-2/'],
+        ['a/b/ | alias with | pipe', 'a/b/'],
+        ['./sub/ | sub', './sub/'],
+        // Defensive: some grammar versions may include the brackets.
+        ['[[project-2/]]', 'project-2/'],
+        ['[[project-2/ | label]]', 'project-2/'],
+        ['  x/  ', 'x/']
+    ])('extracts %j to %j', (input, expected) => {
+        expect(folderLinkHrefFromText(input)).toBe(expected);
+    });
+
+    it.each(['project-2', 'note.md | label', ''])('rejects non-folder-link text %j', (input) => {
+        expect(folderLinkHrefFromText(input)).toBeNull();
+    });
+});
 
 describe('getFolderPathTarget', () => {
     it.each([

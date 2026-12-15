@@ -1,7 +1,7 @@
 import { Decoration, DecorationSet, EditorView, ViewPlugin, ViewUpdate } from '@codemirror/view';
 import { RangeSetBuilder } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
-import { resolveFolderPath } from '../util';
+import { folderLinkHrefFromText, resolveFolderPath } from '../util';
 import { folderField } from './FolderStateField';
 
 // Returns the path of the note the given editor view belongs to.
@@ -33,7 +33,6 @@ export const folderMarkPlugin = (getSourcePath: SourcePathProvider) =>
 
                 let currentStart: number | null = null;
                 let currentEnd: number | null = null;
-                let hasAlias = false;
 
                 for (const { from, to } of view.visibleRanges) {
                     syntaxTree(view.state).iterate({
@@ -46,25 +45,18 @@ export const folderMarkPlugin = (getSourcePath: SourcePathProvider) =>
                                 // start of a link
                                 currentStart = node.from;
                                 currentEnd = node.to;
-                                hasAlias = node.type.name.includes('link-has-alias');
                             } else if (currentStart && isInternalLink) {
                                 // continue of a link
                                 currentEnd = node.to;
                             } else if (currentStart && currentEnd && !isInternalLink) {
                                 // end of a link
-                                let currentText = view.state.doc.sliceString(
+                                const currentText = view.state.doc.sliceString(
                                     currentStart,
                                     currentEnd
                                 );
-                                let currentHref = currentText;
+                                const currentHref = folderLinkHrefFromText(currentText);
 
-                                if (hasAlias) {
-                                    const parts = currentText.split('|');
-                                    currentHref = parts[0];
-                                    currentText = parts[1];
-                                }
-
-                                if (currentHref.trim().endsWith('/')) {
+                                if (currentHref !== null) {
                                     const resolution = resolveFolderPath(currentHref, sourcePath);
                                     const isResolved =
                                         resolution.kind === 'vault-root' ||
@@ -92,7 +84,6 @@ export const folderMarkPlugin = (getSourcePath: SourcePathProvider) =>
                                 }
                                 currentStart = null;
                                 currentEnd = null;
-                                hasAlias = false;
                             }
                         }
                     });

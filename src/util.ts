@@ -69,6 +69,20 @@ export function getFolderPathTarget(folderLink: string): string {
     return target;
 }
 
+// The folder-link href from the text of an editor internal-link node: the
+// part before an alias pipe, without [[ ]]. Null when it is not a folder
+// link. The syntax tree does not reliably flag aliases, so the link text is
+// the source of truth.
+export function folderLinkHrefFromText(text: string): string | null {
+    let target = text.replace(/^\[{2}/, '').replace(/\]{2}$/, '');
+    const pipe = target.indexOf('|');
+    if (pipe !== -1) {
+        target = target.slice(0, pipe);
+    }
+    target = target.trim();
+    return target.endsWith('/') ? target : null;
+}
+
 export function isRelativeFolderPath(folderLink: string): boolean {
     const target = getFolderPathTarget(folderLink);
     return target === '.' || target === '..' || target.startsWith('./') || target.startsWith('../');
